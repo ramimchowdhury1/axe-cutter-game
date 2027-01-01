@@ -1,0 +1,32 @@
+{
+  "id": "/",
+  "name": "AXE CUTTER • LIVE — Messi vs Ronaldo Ball Drop",
+  "short_name": "Axe Cutter",
+  "description": "Fair 50/50 vertical stadium ball drop game for YouTube Live with custom player photos, commentary, and match history.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#050E0A",
+  "theme_color": "#061F14",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

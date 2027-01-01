@@ -1,0 +1,6 @@
+{
+  "name": "AXE CUTTER • LIVE — Messi vs Ronaldo Ball Drop",
+  "description": "Fair 50/50 vertical stadium ball drop game for YouTube Live with custom player photos, energetic commentary, crowd audio, golden bonus balls, and match history.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

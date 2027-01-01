@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Messi vs Ronaldo Ball Drop</title>
+<meta name="claude:search" content="A fan-made marble race where blue Messi balls and red Ronaldo balls fall through pegs and a spinner into one hole, each counted as it drops. First side to the target wins. You can add your own picture for each side.">
+<style>
+:root{--bg:#e9f3ea;--ink:#10251a;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0c1a12;--ink:#eaf7ee;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0c1a12;--ink:#eaf7ee;color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font:800 16px system-ui,sans-serif;overflow:hidden}
+#app{height:100%;max-width:520px;margin:auto;display:flex;flex-direction:column;gap:8px;padding:8px}
+header{display:flex;justify-content:space-between;align-items:center;text-align:center}
+.side{width:40%}
+.pic{display:block;width:76px;height:76px;margin:auto;border-radius:50%;border:5px solid var(--c);background:var(--c) center/cover;color:#fff;font-size:12px;line-height:66px;cursor:pointer}
+.side b{display:block;font-size:38px;color:var(--c)}
+.clip{display:flex;align-items:center;justify-content:center;min-height:38px;border-radius:12px;background:#7a4b12;color:#fff;font-size:14px}
+.full footer{display:none}
+.full #app{max-width:none;padding:2px;gap:2px}
+.full canvas{background:#14532d}
+input[type=file]{display:none}
+canvas{flex:1;min-height:0;width:100%;object-fit:contain}
+footer{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+label:has(#target){grid-column:span 2;display:flex;align-items:center;justify-content:center;gap:8px}
+#target{width:110px;min-height:46px;border-radius:12px;border:2px solid #166b3d;font:800 20px system-ui;text-align:center}
+button,select{flex:1;min-height:46px;border:0;border-radius:12px;background:#166b3d;color:#fff;font:800 16px system-ui,sans-serif;text-align:center}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="side" style="--c:#2a9fe0"><label class="pic">Add photo<input type="file" accept="image/*"></label>Messi<b id="s0">0</b></div>
+    <span>VS</span>
+    <div class="side" style="--c:#e0312f"><label class="pic">Add photo<input type="file" accept="image/*"></label>Ronaldo<b id="s1">0</b></div>
+  </header>
+  <canvas id="c" width="360" height="500"></canvas>
+  <footer>
+    <button id="go">Start</button><button id="reset">Reset</button><button id="snd" aria-label="Sound">🔊</button>
+    <button id="speed">Speed 1×</button>
+    <label>First to <input id="target" type="number" inputmode="numeric" min="1" value="1000"></label>
+  <button id="full" style="grid-column:1/-1">⛶ Full screen</button></footer>
+</div>
+<script>
+const $=s=>document.querySelector(s),g=$('#c').getContext('2d'),R=9,C=['#2a9fe0','#e0312f'],N=['MESSI','RONALDO'];
+let balls,score,order,bag,running=false,winner=null,timer=0,angle=0,last=0,clock=0,hx=180,ac,sound=true,lastTick=0,born=0,speed=1,flash=0,wait=0,matches=[0,0];
+const save=()=>{try{localStorage.setItem("ballDrop",JSON.stringify({score:winner===null?score:[0,0],matches,target:$("#target").value}))}catch(e){}};
+const pegs=[];
+for(const row of [0,1,3,4])for(let x=row%2?52:30;x<=330;x+=row%2?51:50)pegs.push([x,100+row*56]);
+const walls=()=>[[0,370,hx-gap(),465],[360,370,hx+gap(),465]],gap=()=>clock-born<20?16:28,shut=()=>clock%4<2.8&&clock-born<25,portal=()=>180+Math.sin(clock*1.4)*130;
+function beep(f,d,v=.08,type='sine'){if(!sound||!ac)return;const o=ac.createOscillator(),a=ac.createGain();o.type=type;o.frequency.value=f;a.gain.setValueAtTime(v,ac.currentTime);a.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(a).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}
+function drop(){born=clock;const s=Math.random()<.5;balls=[0,1].map(team=>({x:(!team===s?90:270)+Math.random()*30-15,y:30,vx:(Math.random()-.5)*80,vy:0,team}))}
+let bits=[],caption='',capT=0,clips={};
+function say(t,force){caption=t;capT=4;const v=window.speechSynthesis;if(!sound||!v||(v.speaking&&!force))return;if(v.speaking)v.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='en-US';v.speak(u)}
+function cheer(){if(!sound||!ac)return;const n=ac.createBufferSource(),buf=ac.createBuffer(1,Math.floor(ac.sampleRate*.7),ac.sampleRate),d=buf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.sin(Math.PI*i/d.length);const f=ac.createBiquadFilter(),a=ac.createGain();f.type='bandpass';f.frequency.value=900;a.gain.value=.3;n.buffer=buf;n.connect(f).connect(a).connect(ac.destination);n.start()}
+function burst(x,y,c){for(let i=0;i<30;i++)bits.push({x,y,vx:(Math.random()-.5)*300,vy:-Math.random()*320,l:1.2,c:i%3?c:'#ffd23f'})}
+function comment(t){const clip=clips[winner!==null?'win':t];
+  if(clip){if(sound){clip.currentTime=0;clip.play().catch(()=>{})}return}
+  const names=['Messi','Ronaldo'],d=score[0]-score[1];
+  if(winner!==null){say(names[winner]+' wins the match! Congratulations!',true);return}
+  let text=names[t]+' scores! '+(d?names[d>0?0:1]+' is '+Math.abs(d)+' ahead.':'Scores are level.');
+  if((score[0]+score[1])%10==0)text+=' Messi '+score[0]+', Ronaldo '+score[1]+'.';
+  say(text)}
+function reset(){balls=[];score=[0,0];order=[];bag=[];running=false;winner=null;timer=0;$('#s0').textContent=$('#s1').textContent=0;$('#go').textContent='Start'}
+function hit(b,px,py,r,vx,vy){
+  let dx=b.x-px,dy=b.y-py,d=Math.hypot(dx,dy);
+  if(d>=r||!d)return;
+  dx/=d;dy/=d;b.x=px+dx*r;b.y=py+dy*r;
+  const v=(b.vx-vx)*dx+(b.vy-vy)*dy;
+  if(v<-45&&clock-lastTick>.07){lastTick=clock;beep(700+Math.random()*300,.05,.05,'triangle')}
+  if(v<0){b.vx-=1.55*v*dx;b.vy-=1.55*v*dy}
+}
+function segment(b,[x1,y1,x2,y2],spin){
+  const sx=x2-x1,sy=y2-y1,t=Math.max(0,Math.min(1,((b.x-x1)*sx+(b.y-y1)*sy)/(sx*sx+sy*sy))),px=x1+sx*t,py=y1+sy*t;
+  hit(b,px,py,R+4,spin?-(py-(y1+y2)/2)*spin:0,spin?(px-(x1+x2)/2)*spin:0);
+}
+const bar=(cx=180,cy=405,d=1)=>{const x=Math.cos(angle*d)*28,y=Math.sin(angle*d)*28;return[cx-x,cy-y,cx+x,cy+y]};
+function step(dt){
+  angle+=2.5*dt;clock+=dt;hx=180+Math.sin(clock*1.7)*45+Math.sin(clock*3.1)*20;timer-=dt;if(!balls.length&&timer<=0)drop();
+  const spinner=bar();
+  for(const b of balls){
+    b.vy=Math.min(80,b.vy+100*dt);b.vx+=Math.sin(clock*.8)*90*dt;b.vx+=(Math.random()-.5)*500*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;
+    if(b.x<R){b.x=R;b.vx=Math.abs(b.vx)*.6}
+    if(b.x>360-R){b.x=360-R;b.vx=-Math.abs(b.vx)*.6}
+    for(const [x,y] of pegs)hit(b,x,y,R+5,0,0);
+    for(const w of walls())segment(b,w);
+    segment(b,bar(100,212,1),2.5);segment(b,bar(260,212,-1),-2.5);
+    if(clock-born<15&&(Math.hypot(b.x-portal(),b.y-350)<R+8||Math.hypot(b.x-360+portal(),b.y-296)<R+8)){b.x=40+Math.random()*280;b.y=30;b.vx=(Math.random()-.5)*80;b.vy=0;beep(180,.25,.1,'sawtooth')}
+    if(shut())segment(b,[hx-40,455,hx+40,455]);
+    for(const [x,y] of [[90,368],[270,368],[180,128]]){const dx=b.x-x,dy=b.y-y,d=Math.hypot(dx,dy);if(d<R+13&&d){b.x=x+dx/d*(R+13);b.y=y+dy/d*(R+13);b.vx=dx/d*260;b.vy=dy/d*260;beep(240,.08,.06,'square')}}
+    segment(b,spinner,2.5);
+  }
+  for(let i=0;i<balls.length;i++)for(let j=i+1;j<balls.length;j++){
+    const a=balls[i],b=balls[j],dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);
+    if(d<R*2&&d){
+      const nx=dx/d,ny=dy/d,push=(R*2-d)/2,v=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;
+      a.x-=nx*push;a.y-=ny*push;b.x+=nx*push;b.y+=ny*push;
+      if(v<0){a.vx+=v*nx*.8;a.vy+=v*ny*.8;b.vx-=v*nx*.8;b.vy-=v*ny*.8}
+    }
+  }
+  let scored=false;
+  balls=balls.filter(b=>{
+    if(b.y<490)return true;
+    if(winner===null&&!scored){scored=true;
+      beep(b.team?440:660,.25,.18);$('#s'+b.team).textContent=++score[b.team];order.push(b.team);flash=1.5;cheer();beep(330,.5,.07,'sawtooth');beep(415,.5,.07,'sawtooth');burst(hx,455,C[b.team]);
+      if(score[b.team]>=(+$('#target').value||1000)){winner=b.team;running=false;matches[b.team]++;wait=10;[523,659,784,1047].forEach((f,i)=>setTimeout(()=>beep(f,.3,.18),i*140));$('#go').textContent='Play again'}
+      save();comment(b.team);
+    }
+    return false;
+  });
+  if(scored){balls=[];timer=1}
+}
+function circle(x,y,r,c){g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,7);g.fill()}
+function line([x1,y1,x2,y2],c){g.strokeStyle=c;g.lineWidth=8;g.lineCap='round';g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke()}
+function draw(){
+  g.fillStyle='#14532d';g.fillRect(0,0,360,500);
+  circle(hx,468,gap()+1,'#04140a');for(const [x,y] of [[90,368],[270,368],[180,128]])circle(x,y,13,'#ff4fa3');if(clock-born<15)for(const [x,y] of [[portal(),350],[360-portal(),296]]){circle(x,y,13,'#a855f7');circle(x,y,6,'#2e1065')}
+  for(const [x,y] of pegs)circle(x,y,5,'#e8f5e9');
+  walls().forEach(w=>line(w,'#e8f5e9'));line(bar(),'#ffd23f');line(bar(100,212,1),'#ff9d3f');line(bar(260,212,-1),'#ff9d3f');if(shut())line([hx-34,455,hx+34,455],'#ff3b30');
+  for(const b of balls){circle(b.x,b.y,R,C[b.team]);circle(b.x-3,b.y-3,3,'#fff9')}
+  order.slice(-18).forEach((t,i)=>circle(27+i*18,14,7,C[t]));
+  g.textAlign='center';g.fillStyle='#fff';g.font='900 20px system-ui';g.fillText('AXE CUTTER • LIVE',180,40);
+  g.font='700 13px system-ui';g.fillText('First to '+$('#target').value+'  |  Matches '+matches[0]+' - '+matches[1],180,60);
+  if(flash>0&&order.length){const t=order[order.length-1];g.fillStyle=C[t];g.font='900 30px system-ui';g.fillText(N[t]+' +1',180,190)}
+  for(const p of bits){g.fillStyle=p.c;g.fillRect(p.x,p.y,5,5)}
+  if(capT>0){g.fillStyle='#ffd23f';g.font='800 14px system-ui';g.fillText(caption,180,80,340)}
+  if(winner!==null){g.fillStyle='#000b';g.fillRect(0,190,360,100);g.fillStyle=C[winner];g.font='900 36px system-ui';g.textAlign='center';g.fillText('🏆 '+N[winner]+' WINS!',180,252)}
+}
+function loop(now){
+  const dt=Math.min(.033,(now-last)/1000||0);last=now;
+  for(let i=0;i<4*speed&&running;i++)step(dt/4);
+  flash-=dt;capT-=dt;bits=bits.filter(p=>(p.l-=dt)>0);for(const p of bits){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=500*dt}
+  if(winner!==null&&(wait-=dt)<=0){reset();save();running=true;$("#go").textContent="Pause"}
+  draw();requestAnimationFrame(loop);
+}
+$('#go').onclick=()=>{try{ac=ac||new AudioContext();ac.resume()}catch(e){}beep(880,.15);if(winner!==null)reset();running=!running;$('#go').textContent=running?'Pause':'Resume';if(running&&!order.length){beep(2300,.4,.08,'square');say("Welcome to Axe Cutter live. Let's go!",true);}};
+let armed=0;
+$('#reset').onclick=e=>{const b=e.target;if(Date.now()-armed>3000){armed=Date.now();b.textContent='Sure?';setTimeout(()=>b.textContent='Reset',3000);return}armed=0;b.textContent='Reset';matches=[0,0];reset();save()};
+$('#target').onchange=save;
+document.querySelectorAll('[data-clip]').forEach(i=>i.onchange=()=>{const f=i.files[0];if(!f)return;const a=clips[i.dataset.clip]=new Audio(URL.createObjectURL(f));a.play().catch(()=>{});i.previousElementSibling.textContent='✅ Added'});
+$('#full').onclick=()=>{document.body.classList.add('full');const el=document.documentElement;if(el.requestFullscreen)el.requestFullscreen().catch(()=>{})};
+$('#c').onclick=()=>{document.body.classList.remove('full');if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})};
+$('#speed').onclick=e=>{speed={1:2,2:5,5:10,10:1}[speed];e.target.textContent='Speed '+speed+'×'};
+$('#snd').onclick=e=>{sound=!sound;if(!sound&&window.speechSynthesis)speechSynthesis.cancel();e.target.textContent=sound?'🔊':'🔇'};
+document.querySelectorAll('input[accept^=image]').forEach(input=>input.onchange=()=>{
+  const file=input.files[0];if(!file)return;
+  const label=input.parentNode;label.style.backgroundImage=`url(${URL.createObjectURL(file)})`;
+  label.firstChild.textContent='\u00a0';
+});
+reset();
+try{const d=JSON.parse(localStorage.getItem("ballDrop"));if(d){score=d.score;matches=d.matches;$("#target").value=d.target;score.forEach((v,i)=>$("#s"+i).textContent=v);if(score[0]+score[1])$("#go").textContent="Resume"}}catch(e){}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
